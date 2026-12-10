@@ -34,7 +34,7 @@ module-root = "src"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["eval"]
+pythonpath = ["eval", "app"]
 
 [tool.ruff]
 line-length = 100

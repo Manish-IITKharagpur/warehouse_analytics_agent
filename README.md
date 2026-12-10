@@ -13,6 +13,15 @@ uv run pytest
 uv run ruff check .
 ```
 
+## Run the app
+
+```
+uv run python scripts/build_duckdb.py
+uv run streamlit run app/streamlit_app.py
+```
+
+Copy `.env.example` to `.env` and set a model first. The app listens on this computer only.
+
 ## Use it from Claude Desktop (MCP)
 
 The MCP server gives any MCP client these tools: `list_tables`, `describe_table`, `get_glossary`,
