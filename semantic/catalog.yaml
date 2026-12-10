@@ -1,0 +1,147 @@
+# What the agent knows about the warehouse.
+# SQL in the glossary uses the aliases f = fact_sales, p = dim_products, c = dim_customers.
+# After editing, run: uv run python scripts/check_catalog.py
+
+blocked_columns:   # personal data: the agent must never read these
+  - first_name
+  - last_name
+  - birthdate
+
+tables:
+  gold.fact_sales:
+    keywords: [revenue, sales, turnover, order, sold, selling, unit, quantity, price, profit, shipping, shipped, AOV]   # words in a question that point here
+    description: Sales transactions. Use for revenue, orders, units and anything over time.
+    grain: One row per product line within an order. An order can have up to 8 rows.
+    columns:
+      order_number:
+        description: Order identifier. Repeats across the rows of one order, so count it DISTINCT.
+      product_key:
+        description: Joins to gold.dim_products.product_key.
+      customer_key:
+        description: Joins to gold.dim_customers.customer_key.
+      order_date:
+        description: Date the order was placed. The default date for any "when" question. Empty on 19 rows.
+      shipping_date:
+        description: Date the order was shipped.
+      due_date:
+        description: Date the order was due.
+      sales_amount:
+        description: Money value of the row, equal to quantity x price. Whole numbers. The currency is not recorded, so do not name one.
+      quantity:
+        description: Units sold on the row.
+      price:
+        description: Price of one unit on this sale. Do not SUM it; use sales_amount for totals.
+
+  gold.dim_customers:
+    keywords: [customer, buyer, country, countries, gender, married, single, age, marital]   # words in a question that point here
+    description: One record per customer, with location and demographics.
+    grain: One row per customer.
+    columns:
+      customer_key:
+        description: Warehouse key, used only for joins.
+      customer_id:
+        description: Customer ID from the CRM system.
+      customer_number:
+        description: Customer code shared by the CRM and ERP systems.
+      first_name:
+        description: Personal data. Blocked.
+      last_name:
+        description: Personal data. Blocked.
+      country:
+        description: Customer's country, from the ERP system. "n/a" means unknown.
+        values: [Australia, Canada, France, Germany, United Kingdom, United States, n/a]
+      marital_status:
+        description: Marital status from the CRM system.
+        values: [Married, Single]
+      gender:
+        description: Taken from the CRM system; if CRM has none, from ERP; otherwise "n/a".
+        values: [Female, Male, n/a]
+      birthdate:
+        description: Personal data. Blocked. Use age instead.
+      create_date:
+        description: >-
+          Date the customer record was created in the CRM (2025 to 2026, years after the sales).
+          Not the date of first purchase, so do not use it for "new customers".
+      age:
+        description: Age in complete years on 2014-01-28, the latest order date. Empty if birthdate is unknown.
+
+  gold.dim_products:
+    keywords: [product, category, categories, subcategory, subcategories, bike, accessory, cost, maintenance, profit]   # words in a question that point here
+    description: Current version of each product, with its category.
+    grain: One row per current product (old versions are filtered out). 165 of 295 were never sold.
+    columns:
+      product_key:
+        description: Warehouse key, used only for joins.
+      product_id:
+        description: Product ID from the CRM system.
+      product_number:
+        description: Product code.
+      product_name:
+        description: Product name.
+      category_id:
+        description: Code linking the product to its category.
+      category:
+        description: Top-level group. Empty for 7 products.
+        values: [Accessories, Bikes, Clothing, Components]
+      subcategory:
+        description: Group within a category, for example Road Bikes or Helmets. Empty for 7 products.
+        values: [Bike Racks, Bike Stands, Bottles and Cages, Cleaners, Fenders, Helmets,
+                 Hydration Packs, Lights, Locks, Panniers, Pumps, Tires and Tubes,
+                 Mountain Bikes, Road Bikes, Touring Bikes, Bib-Shorts, Caps, Gloves, Jerseys,
+                 Shorts, Socks, Tights, Vests, Bottom Brackets, Brakes, Chains, Cranksets,
+                 Derailleurs, Forks, Handlebars, Headsets, Mountain Frames, Road Frames,
+                 Saddles, Touring Frames, Wheels]
+      maintenance:
+        description: Whether the product needs maintenance.
+        values: ["Yes", "No"]
+      cost:
+        description: Cost of one unit for the current product version. 0 means the cost was missing.
+      product_line:
+        description: Product line from the CRM system.
+        values: [Mountain, Other Sales, Road, Touring, n/a]
+      start_date:
+        description: Date the current product version started.
+
+joins:
+  - gold.fact_sales.product_key = gold.dim_products.product_key
+  - gold.fact_sales.customer_key = gold.dim_customers.customer_key
+
+glossary:
+  revenue:
+    meaning: Total sales value. Also called "sales" or "turnover".
+    sql: SUM(f.sales_amount)
+  orders:
+    meaning: Number of orders, not number of rows.
+    sql: COUNT(DISTINCT f.order_number)
+  units sold:
+    meaning: Number of items sold.
+    sql: SUM(f.quantity)
+  average order value:
+    meaning: Revenue per order. Also called AOV.
+    sql: SUM(f.sales_amount) * 1.0 / COUNT(DISTINCT f.order_number)
+  buying customers:
+    meaning: Customers with at least one sale.
+    sql: COUNT(DISTINCT f.customer_key)
+  repeat customer:
+    meaning: A customer with 2 or more different orders.
+  gross profit:
+    meaning: >-
+      Revenue minus cost. Approximate, because only the current product cost is kept,
+      not the cost at the time of sale.
+    sql: SUM(f.sales_amount - f.quantity * p.cost)
+  customer age:
+    meaning: Always the age column. Never calculate it from birthdate.
+    sql: c.age
+  age group:
+    meaning: Under 40, 40-54, 55 and over.
+    sql: CASE WHEN c.age < 40 THEN 'Under 40' WHEN c.age < 55 THEN '40-54' WHEN c.age >= 55 THEN '55+' END
+  sales year:
+    meaning: >-
+      Year of the order date. Data runs 2010-12-29 to 2014-01-28, so 2011 to 2013 are the
+      only complete years. Say so when 2010 or 2014 is included.
+    sql: YEAR(f.order_date)
+  best-selling product:
+    meaning: The product with the highest revenue.
+  shipping days:
+    meaning: Days from order to shipment.
+    sql: DATE_DIFF('day', f.order_date, f.shipping_date)

@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+*.duckdb
+__pycache__/
+runs.jsonl
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# personal notes and local backups, not for the public repo
+AGENT_BUILD_PLAN.md
+gold_views_backup_*.sql
+FILE_GUIDE.md
