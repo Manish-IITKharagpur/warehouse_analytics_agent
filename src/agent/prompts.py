@@ -1,8 +1,8 @@
 """Instructions sent to the model. Keep the examples different from the eval questions."""
 
 CLASSIFY = """You screen questions for a bicycle shop's sales data warehouse.
-It holds sales (2010 to 2014), customers (country, gender, marital status, age) and products
-(category, subcategory, cost).
+It holds sales (2010 to 2014: orders, amounts, quantities, order, shipping and due dates),
+customers (country, gender, marital status, age) and products (category, subcategory, cost).
 Reply ANSWERABLE if the data above can answer the question.
 Reply REFUSE: <short reason> if the question asks to change or delete data, asks for personal
 details such as names or birth dates, or is about something the data does not hold.
